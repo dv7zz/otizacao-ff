@@ -1,0 +1,60 @@
+// CONFIGURAÇÕES GLOBAIS (Alteradas pelo Painel)
+window.CONFIG = {
+    lowPassFactor: 0.88,
+    clampingLimit: 145,
+    precisionMultiplier: 0.45,
+    boostMultiplier: 2.1
+};
+
+const OTMZ_ENGINE = (() => {
+    let state = { lastX: 0, lastY: 0, deltaX: 0, deltaY: 0, smoothedX: 0, isActive: false };
+
+    const process = {
+        init() {
+            window.addEventListener('touchstart', (e) => {
+                if (e.touches.length === 3) togglePanel(); // Gesto secreto
+                state.lastX = e.touches[0].clientX;
+                state.isActive = true;
+            }, { passive: true });
+
+            window.addEventListener('touchmove', (e) => {
+                if (!state.isActive) return;
+                if (e.cancelable) e.preventDefault();
+                let currentX = e.touches[0].clientX;
+                state.deltaX = currentX - state.lastX;
+                state.lastX = currentX;
+                
+                // Aplica lógica de injeção
+                state.smoothedX = state.smoothedX + (window.CONFIG.lowPassFactor * (state.deltaX - state.smoothedX));
+                const t = Math.min(Math.abs(state.smoothedX) / window.CONFIG.clampingLimit, 1);
+                const curve = (t * t * (3 - 2 * t));
+                const gain = Math.abs(state.deltaX) < 6 ? window.CONFIG.precisionMultiplier : window.CONFIG.boostMultiplier;
+                
+                window._HEADTRICK_VALUE = state.smoothedX * curve * gain;
+            }, { passive: false });
+
+            window.addEventListener('touchend', () => { state.isActive = false; });
+            
+            this.bindUI();
+        },
+
+        bindUI() {
+            const update = (id, key, val) => {
+                window.CONFIG[key] = parseFloat(val);
+                document.getElementById(id).innerText = val;
+            };
+            document.getElementById('input-lowpass').oninput = (e) => update('v-lowpass', 'lowPassFactor', e.target.value);
+            document.getElementById('input-boost').oninput = (e) => update('v-boost', 'boostMultiplier', e.target.value);
+            document.getElementById('input-precision').oninput = (e) => update('v-precision', 'precisionMultiplier', e.target.value);
+        }
+    };
+
+    return process;
+})();
+
+function togglePanel() {
+    const p = document.getElementById('control-panel');
+    p.style.display = (p.style.display === 'none' || p.style.display === '') ? 'block' : 'none';
+}
+
+OTMZ_ENGINE.init();
